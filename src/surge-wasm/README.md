@@ -18,9 +18,21 @@ source /path/to/emsdk/emsdk_env.sh         # Emscripten >= 3.1 with SIMD128
 node scripts/smoke-test-wasm.mjs           # renders Init + factory patches, checks NaN/Inf + timing
 ```
 
-Output: `surge_headless.wasm` (~5.6 MB) + `surge_headless.js` (MODULARIZE,
-`createSurgeHeadless`). Fixed 64 MB heap (`ALLOW_MEMORY_GROWTH=0`), so memory
-views stay valid inside an AudioWorklet.
+Output: `surge_headless.wasm` (~5.6 MB), `surge_headless.mjs` (ES module, default
+export `createSurgeHeadless`) and `surge_headless.worklet.mjs`. Fixed 64 MB heap
+(`ALLOW_MEMORY_GROWTH=0`), so memory views stay valid inside an AudioWorklet.
+
+### In an AudioWorklet
+
+Worklets cannot fetch or `import()` dynamically. Load `surge_headless.worklet.mjs`
+with `audioWorklet.addModule()` before the host's processor; it registers
+`globalThis.webInstruments["surge-xt"]` (`abi`, `kind: "emscripten"`, `license`,
+`create`) and installs `performance`/`crypto` stand-ins the worklet scope lacks.
+Pass a compiled `WebAssembly.Module` through `processorOptions` and instantiate it
+synchronously in the factory's `instantiateWasm` hook. The build also supplies
+`getentropy()`, because Emscripten refuses entropy inside worklets and Surge seeds
+DSP noise from `std::random_device`. Verified in Chrome: preset load 6–7 ms,
+20–45× realtime.
 
 ## C ABI
 
@@ -35,6 +47,8 @@ views stay valid inside an AudioWorklet.
 | `wasm_synth_load_preset(h, bytes, len)` | Load an `.fxp` (CcnK/FPCh header stripped) synchronously. |
 | `wasm_synth_midi_event(h, status, d1, d2)` | Raw MIDI 1.0 message. |
 | `wasm_synth_process_32(h, outL, outR)` | Render 32 stereo frames into heap float buffers. |
+| `wasm_synth_last_error()` | Message of the last C++ exception caught at the ABI (`create`, `load_preset`, `refresh_assets` report failure instead of throwing), or `""`. |
+| `wasm_synth_source_info()` | License, repository and commit of this build's Corresponding Source. |
 
 ## Tooling
 

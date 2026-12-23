@@ -13,19 +13,17 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { createRequire } from "node:module";
 import { performance } from "node:perf_hooks";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, "..");
 
 const WASM_JS = process.env.SURGE_WASM_JS ||
-  path.join(ROOT, "build-wasm", "src", "surge-wasm", "surge_headless.js");
+  path.join(ROOT, "build-wasm", "src", "surge-wasm", "surge_headless.mjs");
 
-const require = createRequire(import.meta.url);
-const createSurgeHeadless = require(WASM_JS);
+const { default: createSurgeHeadless } = await import(pathToFileURL(WASM_JS).href);
 
 const SAMPLE_RATE = 48000;
 const QUANTUM_FRAMES = 128;

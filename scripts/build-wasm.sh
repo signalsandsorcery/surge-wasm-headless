@@ -29,6 +29,9 @@ emcmake cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}" -G Ninja \
   -DSURGE_BUILD_XT=OFF \
   -DSURGE_BUILD_FX=OFF \
   -DSURGE_BUILD_TESTRUNNER=OFF \
-  -DSURGE_BUILD_WASM=ON
+  -DSURGE_BUILD_WASM=ON \
+  -DSURGE_WASM_SOURCE_COMMIT="$(git -C "${ROOT_DIR}" rev-parse HEAD 2>/dev/null || echo unknown)"
 
 cmake --build "${BUILD_DIR}" --target surge_headless -j"$(nproc)"
+
+

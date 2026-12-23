@@ -51,5 +51,6 @@ jobs:
           name: surge-wasm-headless
           path: |
             build-wasm/src/surge-wasm/surge_headless.wasm
-            build-wasm/src/surge-wasm/surge_headless.js
+            build-wasm/src/surge-wasm/surge_headless.mjs
+            build-wasm/src/surge-wasm/surge_headless.worklet.mjs
             build-wasm/preset-manifest.json

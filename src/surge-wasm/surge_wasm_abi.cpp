@@ -17,6 +17,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <cerrno>
+#include <exception>
 #include <memory>
 #include <string>
 
@@ -26,6 +28,31 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 #define WASM_EXPORT EMSCRIPTEN_KEEPALIVE
+
+// libc++'s std::random_device reads getentropy(), which Emscripten's runtime refuses (ENOTSUP) inside an
+// AudioWorklet. Surge only uses random_device to seed DSP noise, so this build supplies getentropy itself:
+// crypto.getRandomValues when the scope has it, Math.random otherwise. Not for anything security-sensitive.
+// clang-format off
+EM_JS(void, surge_wasm_fill_random, (unsigned char *buf, int len), {
+    const view = HEAPU8.subarray(buf, buf + len);
+    const c = globalThis.crypto;
+    if (c && typeof c.getRandomValues === "function") {
+        try { c.getRandomValues(view); return; } catch (e) {}
+    }
+    for (let i = 0; i < len; i++) view[i] = (Math.random() * 256) | 0;
+});
+// clang-format on
+
+extern "C" int getentropy(void *buffer, size_t length)
+{
+    if (length > 256)
+    {
+        errno = EIO;
+        return -1;
+    }
+    surge_wasm_fill_random(static_cast<unsigned char *>(buffer), static_cast<int>(length));
+    return 0;
+}
 #else
 #define WASM_EXPORT
 #endif
@@ -70,6 +97,28 @@ bool isSafeRelativePath(const char *rel_path)
     return true;
 }
 
+// C++ exceptions must not cross the C ABI: each entry point that can throw records the message here
+// and reports failure instead.
+std::string lastError;
+
+template <typename F, typename R> R guarded(R onFailure, F &&f)
+{
+    try
+    {
+        lastError.clear();
+        return f();
+    }
+    catch (const std::exception &e)
+    {
+        lastError = e.what();
+    }
+    catch (...)
+    {
+        lastError = "unknown C++ exception";
+    }
+    return onFailure;
+}
+
 } // namespace
 
 extern "C"
@@ -84,18 +133,20 @@ extern "C"
             sample_rate = 48000.f;
         }
 
-        ensureBaseDirectories();
+        return guarded(static_cast<void *>(nullptr), [sample_rate]() -> void * {
+            ensureBaseDirectories();
 
-        auto *inst = new WasmSynthInstance();
-        inst->synth = std::make_unique<SurgeSynthesizer>(&inst->proxy, kSurgeDataRoot);
-        inst->synth->setSamplerate(sample_rate);
-        inst->synth->time_data.tempo = 120.0;
-        inst->synth->time_data.ppqPos = 0.0;
-        inst->synth->time_data.timeSigNumerator = 4;
-        inst->synth->time_data.timeSigDenominator = 4;
-        inst->synth->processAudioThreadOpsWhenAudioEngineUnavailable(true);
+            auto inst = std::make_unique<WasmSynthInstance>();
+            inst->synth = std::make_unique<SurgeSynthesizer>(&inst->proxy, kSurgeDataRoot);
+            inst->synth->setSamplerate(sample_rate);
+            inst->synth->time_data.tempo = 120.0;
+            inst->synth->time_data.ppqPos = 0.0;
+            inst->synth->time_data.timeSigNumerator = 4;
+            inst->synth->time_data.timeSigDenominator = 4;
+            inst->synth->processAudioThreadOpsWhenAudioEngineUnavailable(true);
 
-        return static_cast<void *>(inst);
+            return static_cast<void *>(inst.release());
+        });
     }
 
     WASM_EXPORT void wasm_synth_destroy(void *handle)
@@ -147,8 +198,11 @@ extern "C"
             return;
         }
         auto *inst = static_cast<WasmSynthInstance *>(handle);
-        inst->synth->storage.refresh_wtlist();
-        inst->synth->storage.refresh_irlist();
+        guarded(false, [inst]() {
+            inst->synth->storage.refresh_wtlist();
+            inst->synth->storage.refresh_irlist();
+            return true;
+        });
     }
 
     WASM_EXPORT void wasm_synth_set_polyphony(void *handle, int polyphony_limit)
@@ -186,10 +240,12 @@ extern "C"
             sub3_len = len - 60;
         }
 
-        synth->allNotesOff();
-        synth->loadRaw(sub3_ptr, sub3_len, true);
-        synth->processAudioThreadOpsWhenAudioEngineUnavailable(true);
-        return true;
+        return guarded(false, [=]() {
+            synth->allNotesOff();
+            synth->loadRaw(sub3_ptr, sub3_len, true);
+            synth->processAudioThreadOpsWhenAudioEngineUnavailable(true);
+            return true;
+        });
     }
 
     WASM_EXPORT void wasm_synth_midi_event(void *handle, uint8_t status, uint8_t data1,
@@ -270,6 +326,23 @@ extern "C"
         synth->process();
         std::memcpy(out_l, synth->output[0], BLOCK_SIZE * sizeof(float));
         std::memcpy(out_r, synth->output[1], BLOCK_SIZE * sizeof(float));
+    }
+
+    // The message of the last C++ exception an entry point caught, or "" if the last guarded call
+    // succeeded.
+    WASM_EXPORT const char *wasm_synth_last_error() { return lastError.c_str(); }
+
+    // Where this module's Corresponding Source is: license, repository and commit, one line.
+    WASM_EXPORT const char *wasm_synth_source_info()
+    {
+#ifndef SURGE_WASM_SOURCE_COMMIT
+#define SURGE_WASM_SOURCE_COMMIT "unknown"
+#endif
+#ifndef SURGE_WASM_SOURCE_URL
+#define SURGE_WASM_SOURCE_URL "https://github.com/signalsandsorcery/surge-wasm-headless"
+#endif
+        return "surge-wasm-headless (modified Surge XT) GPL-3.0-or-later " SURGE_WASM_SOURCE_URL
+               " " SURGE_WASM_SOURCE_COMMIT;
     }
 
 } // extern "C"
