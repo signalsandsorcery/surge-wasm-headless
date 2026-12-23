@@ -40,4 +40,10 @@ if [ -f "libs/sst/sst-plugininfra/.gitmodules" ]; then
     libs/miniz
 fi
 
+# Optional: fetch pybind11 when building the native Linux surgepy DSP parity oracle
+if [[ "${1:-}" == "--with-pybind11" ]]; then
+  echo "Initializing optional libs/pybind11 submodule for native surgepy parity oracle..."
+  git submodule update --init --depth 1 libs/pybind11
+fi
+
 echo "Selective submodule initialization complete."
