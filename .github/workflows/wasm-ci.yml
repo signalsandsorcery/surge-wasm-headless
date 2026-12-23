@@ -45,6 +45,9 @@ jobs:
       - name: Generate Phase 2 preset-manifest.json
         run: python3 scripts/build_preset_manifest.py --output build-wasm/preset-manifest.json
 
+      - name: Package the web release bundle (checks every preset hash)
+        run: ./scripts/package-web-release.sh "ci-${GITHUB_SHA::7}" dist-web
+
       - name: Upload Wasm & manifest artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -54,3 +57,4 @@ jobs:
             build-wasm/src/surge-wasm/surge_headless.mjs
             build-wasm/src/surge-wasm/surge_headless.worklet.mjs
             build-wasm/preset-manifest.json
+            dist-web/*.tar.gz

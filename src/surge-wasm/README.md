@@ -58,4 +58,26 @@ DSP noise from `std::random_device`. Verified in Chrome: preset load 6–7 ms,
 - `scripts/verify-dsp-parity.py` – renders 20 patches via native `surgepy` and via
   Wasm (`scripts/render-wasm-batch.mjs`), compares RMS (≤ 2 dB), spectral cosine
   (≥ 0.96), and Wasm timing (≤ 0.5 ms / 128 frames).
-- `.github/workflows/wasm-ci.yml` – build, smoke test, manifest, artifacts.
+- `.github/workflows/wasm-ci.yml` – build, smoke test, manifest, web bundle, artifacts.
+
+## Web release bundle
+
+`scripts/package-web-release.sh <version>` (after `build-wasm.sh`) writes
+`dist-web/surge-web-<version>.tar.gz` and its `.sha256`:
+
+| Path | Contents |
+|---|---|
+| `plugins/` | `surge_headless.mjs`, `.wasm`, `.worklet.mjs` |
+| `patches/` | `preset-manifest.json` plus exactly the factory `.fxp` files and wavetables it names, each checked against its SHA-256 |
+| `LICENSE`, `SOURCE.md` | GPL-3.0-or-later; the source commit and how to rebuild it |
+| `SHA256SUMS` | every file in the bundle |
+
+The archive is reproducible: the same inputs give the same bytes. Serve `plugins/` and
+`patches/` from the app's own origin, with headers that work under COOP/COEP.
+`grimoire-web-serve` takes them as `GRIMOIRE_WEB_INSTRUMENTS` and `GRIMOIRE_WEB_PRESETS`.
+Only factory presets are included; third-party patches have their own licences.
+
+To publish, push a tag `wasm-v<version>`, for example `git tag wasm-v0.1.0 && git push origin wasm-v0.1.0`.
+`.github/workflows/wasm-release.yml` then builds, smoke-tests and packages that tag, and creates a
+GitHub release with the bundle. The tag's source archive sits on the same release, so
+each binary ships next to its Corresponding Source.
