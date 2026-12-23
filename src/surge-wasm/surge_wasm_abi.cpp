@@ -29,9 +29,10 @@
 #include <emscripten/emscripten.h>
 #define WASM_EXPORT EMSCRIPTEN_KEEPALIVE
 
-// libc++'s std::random_device reads getentropy(), which Emscripten's runtime refuses (ENOTSUP) inside an
-// AudioWorklet. Surge only uses random_device to seed DSP noise, so this build supplies getentropy itself:
-// crypto.getRandomValues when the scope has it, Math.random otherwise. Not for anything security-sensitive.
+// libc++'s std::random_device reads getentropy(), which Emscripten's runtime refuses (ENOTSUP)
+// inside an AudioWorklet. Surge only uses random_device to seed DSP noise, so this build supplies
+// getentropy itself: crypto.getRandomValues when the scope has it, Math.random otherwise. Not for
+// anything security-sensitive.
 // clang-format off
 EM_JS(void, surge_wasm_fill_random, (unsigned char *buf, int len), {
     const view = HEAPU8.subarray(buf, buf + len);
