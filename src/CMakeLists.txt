@@ -1,9 +1,12 @@
 # vi:set sw=2 et:
+# Modified by Signals & Sorcery on 2026-12-23:
+# Added SURGE_BUILD_WASM headless WebAssembly target option.
 option(SURGE_BUILD_XT "Build Surge XT plugin" ON)
 option(SURGE_BUILD_FX "Build Surge XT Effects plugin" ON)
 option(SURGE_BUILD_PYTHON_BINDINGS "Build Surge XT Python bindings" OFF)
 option(SURGE_BUILD_RS "Build Surge XT Rust bindings" OFF)
 option(SURGE_BUILD_RS_EXAMPLES "Build examples for Rust bindings" OFF)
+option(SURGE_BUILD_WASM "Build Surge XT headless WebAssembly module" OFF)
 option(SURGE_COPY_TO_PRODUCTS "Copy built plugins to the products directory" ON)
 option(SURGE_COPY_AFTER_BUILD "Copy JUCE plugins to system plugin area after build" OFF)
 option(SURGE_INCLUDE_MELATONIN_INSPECTOR "Include Melatonin Inspector" OFF)
@@ -185,6 +188,10 @@ endif()
 # psa: this builds last (logic inside).
 if(SURGE_BUILD_RS)
   add_subdirectory(surge-rs)
+endif()
+
+if(SURGE_BUILD_WASM)
+  add_subdirectory(surge-wasm)
 endif()
 
 if(SURGE_BUILD_FX AND SURGE_BUILD_XT AND NOT CMAKE_CROSSCOMPILING)

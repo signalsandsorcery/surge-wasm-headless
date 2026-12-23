@@ -1,4 +1,6 @@
 # vi:set sw=2 et:
+# Modified by Signals & Sorcery on 2026-12-23:
+# Adjusted Unix link flags for single-threaded Emscripten wasm32 builds.
 project(surge-common)
 
 # necessary for bindings to know how to operate.
@@ -289,7 +291,9 @@ if(APPLE)
 elseif(UNIX)
   target_compile_definitions(${PROJECT_NAME} PUBLIC LINUX=1)
 
-  if(SKBUILD)
+  if(EMSCRIPTEN)
+    # Single-threaded WebAssembly (AudioWorklet-compatible): omit pthread and --no-undefined
+  elseif(SKBUILD)
     target_link_libraries(${PROJECT_NAME} PRIVATE
       pthread
     )

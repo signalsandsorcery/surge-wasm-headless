@@ -1,4 +1,6 @@
 # vi:set sw=2 et:
+# Modified by Signals & Sorcery on 2026-12-23:
+# Added Emscripten (wasm32 + SIMD128) headless build support.
 cmake_minimum_required(VERSION 3.22)
 cmake_policy(SET CMP0091 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -53,12 +55,14 @@ endif()
 
 # }}}
 
-# Fail on 32 bit except on windows {{{
+# Fail on 32 bit except on windows and Emscripten wasm32 {{{
 option(SURGE_BUILD_32BIT_LINUX "Allow non-working Surge XT builds to run on 32-bit Linux" OFF)
 
 if(${CMAKE_SIZEOF_VOID_P} EQUAL 4)
   if(WIN32)
     message(STATUS "Windows 32-bit build is lightly tested")
+  elseif(EMSCRIPTEN)
+    message(STATUS "Targeting 32-bit WebAssembly (Emscripten wasm32)")
   else()
     # If you hit this error and want to try and do a 32-bit build on your Linux variant,
     # most likely you will need to conditionally #ifdef out the Spring Reverb and a few other
@@ -203,6 +207,19 @@ int main() {}" IS_X86)
       add_compile_options(
         -faligned-allocation
         -fasm-blocks
+      )
+    endif()
+
+    if(EMSCRIPTEN)
+      include_directories(SYSTEM "${SURGE_SOURCE_DIR}/src/surge-wasm/wasm-compat-include")
+      add_compile_options(
+        -msimd128
+        -fwasm-exceptions
+        -Wno-deprecated-pragma
+      )
+      add_link_options(
+        -msimd128
+        -fwasm-exceptions
       )
     endif()
   elseif(CMAKE_CXX_COMPILER_ID MATCHES "^GNU$")

@@ -18,7 +18,11 @@
  *
  * All source for Surge XT is available at
  * https://github.com/surge-synthesizer/surge
+ *
+ * Modified by Signals & Sorcery on 2026-12-23:
+ * Added <algorithm> include for std::fill under modern libc++ (Emscripten).
  */
+#include <algorithm>
 #include "StateVariableFilter.h"
 
 namespace chowdsp

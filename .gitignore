@@ -110,3 +110,4 @@ Testing/
 installer-tmp/
 .junie/
 .claude/
+build-wasm/
