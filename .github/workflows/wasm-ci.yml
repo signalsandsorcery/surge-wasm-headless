@@ -1,0 +1,56 @@
+name: Headless Wasm Build & Smoke Test
+
+on:
+  push:
+    branches:
+      - main
+      - "wasm-headless-*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-and-test-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (no submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Initialize headless surge-common submodules
+        run: ./scripts/init-wasm-submodules.sh
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Setup Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: "latest"
+          actions-cache-folder: "emsdk-cache"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build surge_headless.wasm (SIMD128, fixed 64 MB memory)
+        run: ./scripts/build-wasm.sh
+
+      - name: Run Node.js Wasm smoke test & quantum benchmark
+        run: node scripts/smoke-test-wasm.mjs
+
+      - name: Generate Phase 2 preset-manifest.json
+        run: python3 scripts/build_preset_manifest.py --output build-wasm/preset-manifest.json
+
+      - name: Upload Wasm & manifest artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: surge-wasm-headless
+          path: |
+            build-wasm/src/surge-wasm/surge_headless.wasm
+            build-wasm/src/surge-wasm/surge_headless.mjs
+            build-wasm/src/surge-wasm/surge_headless.worklet.mjs
+            build-wasm/preset-manifest.json

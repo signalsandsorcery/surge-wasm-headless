@@ -18,6 +18,10 @@
  *
  * All source for Surge XT is available at
  * https://github.com/surge-synthesizer/surge
+ *
+ * Modified by Signals & Sorcery on 2026-12-23:
+ * Added __EMSCRIPTEN__ virtual MEMFS data path handling and disabled
+ * background PatchDB worker thread in single-threaded WebAssembly builds.
  */
 
 #include "DSPUtils.h"
@@ -244,6 +248,12 @@ SurgeStorage::SurgeStorage(const SurgeStorage::SurgeStorageConfig &config) : oth
     // These are how I test a broken windows install for documents
     // userDataPath = fs::path{"/good/luck/bozo"};
     // userDataPath = fs::path{"/usr/sbin"};
+#elif defined(__EMSCRIPTEN__)
+    datapath = hasSuppliedDataPath ? fs::path{suppliedDataPath} : fs::path{"/surge-data"};
+    if (userDataPath.empty())
+    {
+        userDataPath = fs::path{"/surge-user"};
+    }
 #elif LINUX
     const auto installPath = sst::plugininfra::paths::sharedLibraryBinaryPath().parent_path();
 
@@ -903,6 +913,11 @@ fs::path SurgeStorage::resolvePathTokens(fs::path path)
 
 void SurgeStorage::initializePatchDb(bool force)
 {
+#if defined(__EMSCRIPTEN__)
+    // Single-threaded headless WebAssembly does not run a background PatchDB indexing thread.
+    (void)force;
+    return;
+#endif
     if (patchDBInitialized && !force)
         return;
 

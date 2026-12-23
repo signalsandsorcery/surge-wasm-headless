@@ -18,6 +18,10 @@
  *
  * All source for Surge XT is available at
  * https://github.com/surge-synthesizer/surge
+ *
+ * Modified by Signals & Sorcery on 2026-12-23:
+ * Sized SchroederAllpass delay buffers to 1<<12 on __EMSCRIPTEN__ (max delay is 3.35 ms,
+ * i.e. <= 643 samples at 192 kHz) to fit SpringReverb cleanly within a fixed 64 MB Wasm heap.
  */
 #ifndef SURGE_SRC_COMMON_DSP_EFFECTS_CHOWDSP_SPRING_REVERB_SCHROEDERALLPASS_H
 #define SURGE_SRC_COMMON_DSP_EFFECTS_CHOWDSP_SPRING_REVERB_SCHROEDERALLPASS_H
@@ -31,6 +35,12 @@
 
 namespace chowdsp
 {
+
+#ifdef __EMSCRIPTEN__
+inline constexpr int kSchroederAllpassMaxDelay = 1 << 12;
+#else
+inline constexpr int kSchroederAllpassMaxDelay = 1 << 18;
+#endif
 
 template <typename T = float, int order = 1> class SchroederAllpass
 {
@@ -65,7 +75,7 @@ template <typename T = float, int order = 1> class SchroederAllpass
     }
 
   private:
-    DelayLine<T, DelayLineInterpolationTypes::Thiran> delay{1 << 18};
+    DelayLine<T, DelayLineInterpolationTypes::Thiran> delay{kSchroederAllpassMaxDelay};
     SchroederAllpass<T, order - 1> nestedAllpass;
     T g;
 };
@@ -94,7 +104,7 @@ template <typename T> class SchroederAllpass<T, 1>
     }
 
   private:
-    DelayLine<T, DelayLineInterpolationTypes::Thiran> delay{1 << 18};
+    DelayLine<T, DelayLineInterpolationTypes::Thiran> delay{kSchroederAllpassMaxDelay};
     T g;
 };
 } // namespace chowdsp

@@ -18,6 +18,10 @@
  *
  * All source for Surge XT is available at
  * https://github.com/surge-synthesizer/surge
+ *
+ * Modified by Signals & Sorcery on 2026-12-23:
+ * Sized ReflectionNetwork delay buffers to 1<<16 on __EMSCRIPTEN__ (max 0.29s delay <= 55680
+ * samples at 192 kHz) to reduce SpringReverb heap usage in fixed 64 MB Wasm memory.
  */
 
 #ifndef SURGE_SRC_COMMON_DSP_EFFECTS_CHOWDSP_SPRING_REVERB_REFLECTIONNETWORK_H
@@ -95,9 +99,15 @@ class ReflectionNetwork
   private:
     float fs = 48000.0f;
 
+#ifdef __EMSCRIPTEN__
+    static constexpr int kReflectionMaxDelay = 1 << 16;
+#else
+    static constexpr int kReflectionMaxDelay = 1 << 18;
+#endif
     using ReflectionDelay = DelayLine<float, chowdsp::DelayLineInterpolationTypes::Lagrange3rd>;
-    std::array<ReflectionDelay, 4> delays{ReflectionDelay{1 << 18}, ReflectionDelay{1 << 18},
-                                          ReflectionDelay{1 << 18}, ReflectionDelay{1 << 18}};
+    std::array<ReflectionDelay, 4> delays{
+        ReflectionDelay{kReflectionMaxDelay}, ReflectionDelay{kReflectionMaxDelay},
+        ReflectionDelay{kReflectionMaxDelay}, ReflectionDelay{kReflectionMaxDelay}};
 
     SIMD_M128 feedback;
 

@@ -3,9 +3,13 @@
 /*
 ** We copy the AirWindows VST2s but we don't need the VST2 API; we just need the process and
 ** param methods. So this is a minimal header that lets us compile
+**
+** Modified by Signals & Sorcery on 2026-12-23:
+** Added <cstdlib> include for calloc/std::atof under modern libc++ (Emscripten).
 */
 
 #include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
