@@ -1,0 +1,84 @@
+name: Headless Wasm Web Release
+
+# Builds the headless Surge XT WebAssembly instrument, packages it with the factory presets
+# (scripts/package-web-release.sh) and publishes the bundle as a GitHub release. GitHub attaches the tag's source
+# archive to the same release, so the binary and its corresponding source are offered together (GPL-3.0-or-later).
+#
+# Release: push a tag `wasm-v<version>` (e.g. wasm-v0.1.0), or run this workflow by hand with that tag.
+# The tag pattern does not overlap the upstream installer tags (v<x.y.z>) used by build-release.yml.
+
+on:
+  push:
+    tags:
+      - "wasm-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and release (wasm-v<version>)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  web-release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - name: Check the tag
+        run: |
+          case "$TAG" in
+            wasm-v[0-9]*) echo "VERSION=${TAG#wasm-v}" >> "$GITHUB_ENV" ;;
+            *) echo "tag must look like wasm-v<version>, got '$TAG'" >&2; exit 1 ;;
+          esac
+
+      - name: Checkout the tag (no submodules)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          submodules: false
+
+      - name: Initialize headless surge-common submodules
+        run: ./scripts/init-wasm-submodules.sh
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Setup Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: "latest"
+          actions-cache-folder: "emsdk-cache"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build surge_headless.wasm
+        run: ./scripts/build-wasm.sh
+
+      - name: Smoke test
+        run: node scripts/smoke-test-wasm.mjs
+
+      - name: Package the web bundle
+        run: ./scripts/package-web-release.sh "$VERSION" dist-web
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NAME="surge-web-${VERSION}"
+          cat > notes.md <<EOF
+          Headless Surge XT for the web, built from \`${TAG}\` ($(git rev-parse HEAD)).
+
+          **${NAME}.tar.gz** holds \`plugins/\` (surge_headless.mjs, .wasm, .worklet.mjs) and \`patches/\`
+          (preset-manifest.json and the factory presets it lists, each SHA-256-checked), with LICENSE, SOURCE.md and
+          SHA256SUMS. Serve both folders from your own origin with COOP/COEP headers.
+
+          Licence: GPL-3.0-or-later. The source for this exact build is the tag's source archive below. Factory presets
+          only.
+          EOF
+          gh release create "$TAG" --title "surge-web ${VERSION}" --notes-file notes.md \
+            "dist-web/${NAME}.tar.gz" "dist-web/${NAME}.tar.gz.sha256"
